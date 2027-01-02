@@ -19,6 +19,7 @@
 #include "frcboard.h"
 #include "piece.h"
 #include <mersenne.h>
+#include <QStringList>
 
 namespace {
 
@@ -64,6 +65,56 @@ QString FrcBoard::variant() const
 bool FrcBoard::isRandomVariant() const
 {
 	return true;
+}
+
+bool FrcBoard::isNeededFor(const QString& fen)
+{
+	const QStringList fields(fen.simplified().split(' '));
+	if (fields.size() < 3)
+		return false;
+	const QStringList ranks(fields.at(0).split('/'));
+	if (ranks.size() != 8)
+		return false;
+
+	for (const QChar& c : fields.at(2))
+	{
+		if (!c.isLetter())
+			continue;
+
+		// The back rank of this side, one character for each square
+		const bool white = c.isUpper();
+		QString rank;
+		for (const QChar& piece : white ? ranks.last() : ranks.first())
+		{
+			if (piece.isDigit())
+				rank += QString(piece.digitValue(), '.');
+			else
+				rank += piece;
+		}
+		const int king = rank.indexOf(white ? 'K' : 'k');
+		if (rank.size() != 8 || king == -1)
+			continue;
+
+		// Like in WesternBoard: K and Q are the outermost rooks,
+		// other letters are the file of the rook
+		const QChar rook(white ? 'R' : 'r');
+		const QChar right(c.toLower());
+		int file;
+		if (right == 'k')
+			file = rank.lastIndexOf(rook);
+		else if (right == 'q')
+			file = rank.indexOf(rook);
+		else
+			file = right.toLatin1() - 'a';
+		if (file < 0 || file > 7 || rank.at(file) != rook
+		||  (right == 'k' && file < king) || (right == 'q' && file > king))
+			continue;
+
+		if (king != 4 || (file != 0 && file != 7))
+			return true;
+	}
+
+	return false;
 }
 
 QString FrcBoard::defaultFenString() const

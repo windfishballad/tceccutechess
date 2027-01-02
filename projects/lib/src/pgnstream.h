@@ -119,6 +119,11 @@ class LIB_EXPORT PgnStream
 		 * Returns true if successful; otherwise returns false.
 		 */
 		bool setVariant(const QString& variant);
+		/*!
+		 * Returns the chess variant of the games which don't tell
+		 * their variant: the one given to the constructor.
+		 */
+		QString defaultVariant() const;
 
 		/*! Returns true if the stream is open. */
 		bool isOpen() const;
@@ -205,6 +210,7 @@ class LIB_EXPORT PgnStream
 		void parseComment(char opBracket);
 
 		Chess::Board* m_board;
+		QString m_defaultVariant;
 		qint64 m_pos;
 		qint64 m_lineNumber;
 		char m_lastChar;

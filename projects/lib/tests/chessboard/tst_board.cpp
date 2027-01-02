@@ -2,6 +2,9 @@
 #include <QtConcurrentRun>
 #include <board/board.h>
 #include <board/boardfactory.h>
+#include <board/frcboard.h>
+#include <pgngame.h>
+#include <pgnstream.h>
 
 
 class tst_Board: public QObject
@@ -23,6 +26,10 @@ class tst_Board: public QObject
 
 		void perft_data() const;
 		void perft();
+
+		void needsChess960_data() const;
+		void needsChess960();
+		void mixedPgn();
 
 		void cleanupTestCase();
 	
@@ -1480,6 +1487,52 @@ void tst_Board::perft()
 	setVariant(variant);
 	QVERIFY(m_board->setFenString(fen));
 	QCOMPARE(smpPerft(m_board, depth), nodecount);
+}
+
+void tst_Board::needsChess960_data() const
+{
+	QTest::addColumn<QString>("fen");
+	QTest::addColumn<bool>("needed");
+
+	const QString rest("/pppppppp/8/8/8/8/PPPPPPPP/");
+	QTest::newRow("standard") << "rnbqkbnr" + rest + "RNBQKBNR w KQkq - 0 1" << false;
+	QTest::newRow("standard, Shredder") << "rnbqkbnr" + rest + "RNBQKBNR w HAha - 0 1" << false;
+	QTest::newRow("no castling") << "rnbkqbnr" + rest + "RNBKQBNR w - - 0 1" << false;
+	QTest::newRow("king and queen swapped") << "rnbkqbnr" + rest + "RNBKQBNR w KQkq - 0 1" << true;
+	QTest::newRow("only Black") << "nrbbqkrn" + rest + "RNBQKBNR w KQkq - 0 1" << true;
+	QTest::newRow("rooks moved") << "1r2k1r1" + rest + "1R2K1R1 w GBgb - 0 1" << true;
+	QTest::newRow("outermost rook") << "4k3/8/8/8/8/8/8/R3K1R1 w K - 0 1" << true;
+	QTest::newRow("outermost rook in the corner") << "4k3/8/8/8/8/8/8/4K1RR w K - 0 1" << false;
+	QTest::newRow("inner rook") << "4k3/8/8/8/8/8/8/4K1RR w G - 0 1" << true;
+	QTest::newRow("no rook") << "4k3/8/8/8/8/8/8/3K4 w K - 0 1" << false;
+	QTest::newRow("no FEN") << "" << false;
+}
+
+void tst_Board::needsChess960()
+{
+	QFETCH(QString, fen);
+	QFETCH(bool, needed);
+	QCOMPARE(Chess::FrcBoard::isNeededFor(fen), needed);
+}
+
+void tst_Board::mixedPgn()
+{
+	const QByteArray pgn(
+		"[Event \"1\"]\n\n1. e4 e5 *\n\n"
+		"[Event \"2\"]\n[FEN \"1r2k1r1/pppppppp/8/8/8/8/PPPPPPPP/1R2K1R1 w KQkq - 0 1\"]\n\n1. O-O O-O-O *\n\n"
+		"[Event \"3\"]\n\n1. d4 d5 *\n\n"
+		"[Event \"4\"]\n[Variant \"Chess960\"]\n[FEN \"bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RKBNRNQB w KQkq - 0 1\"]\n\n1. e4 *\n\n"
+		"[Event \"5\"]\n\n1. c4 *\n\n");
+	const QStringList variants = { "standard", "fischerandom", "standard", "fischerandom", "standard" };
+	const QList<int> moves = { 2, 2, 2, 1, 1 };
+	PgnStream in(&pgn);
+	for (int i = 0; i < variants.size(); i++)
+	{
+		PgnGame game;
+		QVERIFY(game.read(in));
+		QCOMPARE(game.variant(), variants.at(i));
+		QCOMPARE(game.moves().size(), moves.at(i));
+	}
 }
 
 QTEST_MAIN(tst_Board)

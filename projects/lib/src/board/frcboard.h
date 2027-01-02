@@ -53,6 +53,13 @@ class LIB_EXPORT FrcBoard : public StandardBoard
 		 * this function.
 		 */
 		virtual QString defaultFenString() const;
+
+		/*!
+		 * Returns true if \a fen has castling rights which don't
+		 * exist in standard chess: of a king which isn't on the
+		 * e-file, or with a rook which isn't in the corner.
+		 */
+		static bool isNeededFor(const QString& fen);
 };
 
 } // namespace Chess

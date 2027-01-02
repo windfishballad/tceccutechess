@@ -24,6 +24,7 @@
 #include "playerbuilder.h"
 #include "enginebuilder.h"
 #include "board/boardfactory.h"
+#include "board/frcboard.h"
 #include "chessplayer.h"
 #include "chessgame.h"
 #include "pgnstream.h"
@@ -501,6 +502,105 @@ void Tournament::setTC(TournamentPlayer white, TournamentPlayer black, ChessGame
 	game->setTimeControl(black.timeControl(), Chess::Side::Black);
 }
 
+QString Tournament::openingVariant(const PgnGame& opening) const
+{
+	QString variant(m_variant);
+	if (!opening.tagValue("Variant").isEmpty())
+		variant = opening.variant();
+	else if (Chess::FrcBoard::isNeededFor(opening.startingFenString()))
+		variant = "fischerandom";
+
+	// Only these two can be mixed
+	const QStringList mixed = { "standard", "fischerandom" };
+	if (mixed.contains(variant) && mixed.contains(m_variant))
+		return variant;
+	return m_variant;
+}
+
+ChessGame* Tournament::createGame(const TournamentPlayer& white,
+				  const TournamentPlayer& black)
+{
+	const bool usesBerger = usesBergerSchedule();
+	const int cycleIndex = usesBerger ? m_nextGameNumber % gamesPerCycle() : 0;
+	const bool repeat = usesBerger
+		? m_nextGameNumber / gamesPerCycle() % m_openingRepetitions != 0
+		: !m_startFen.isEmpty() || !m_openingMoves.isEmpty() || m_openingKomi != 0;
+
+	// The opening can have a variant of its own, so it comes before the board
+	PgnGame opening;
+	QString variant(m_variant);
+	if (repeat)
+		variant = usesBerger ? m_cycleVariants[cycleIndex] : m_openingVariant;
+	else if (m_openingSuite != nullptr)
+	{
+		opening = m_openingSuite->nextGame(m_openingDepth);
+		variant = openingVariant(opening);
+	}
+
+	Chess::Board* board = Chess::BoardFactory::create(variant);
+	Q_ASSERT(board != nullptr);
+	ChessGame* game = new ChessGame(board, new PgnGame());
+	game->setRmob(m_rmob, m_rmobMoveDelay, m_rmobAdjudicate);
+	game->setOpeningBook(white.book(), Chess::Side::White, white.bookDepth());
+	game->setOpeningBook(black.book(), Chess::Side::Black, black.bookDepth());
+
+	if (repeat)
+	{
+		if (usesBerger)
+		{
+			const auto& cycleGame = m_cycleOpenings.at(cycleIndex);
+			game->setStartingFen(cycleGame.second);
+			game->setMoves(cycleGame.first);
+			game->setRmobKomi(m_cycleKomis.at(cycleIndex));
+		}
+		else
+		{
+			game->setStartingFen(m_startFen);
+			game->setMoves(m_openingMoves);
+			game->setRmobKomi(m_openingKomi);
+			m_startFen.clear();
+			m_openingMoves.clear();
+			m_openingKomi = 0;
+			m_repetitionCounter++;
+		}
+	}
+	else
+	{
+		m_repetitionCounter = 1;
+		if (m_openingSuite != nullptr && !game->setMoves(opening))
+			qWarning("The opening suite is incompatible with the "
+				 "current chess variant");
+	}
+
+	game->generateOpening();
+
+	// Keep the opening for the next games with it
+	if (usesBerger ? !repeat : m_repetitionCounter < m_openingRepetitions)
+	{
+		QString fen(game->startingFen());
+		if (fen.isEmpty() && board->isRandomVariant())
+		{
+			fen = board->defaultFenString();
+			game->setStartingFen(fen);
+		}
+		if (usesBerger)
+		{
+			m_cycleOpenings[cycleIndex] = qMakePair(game->moves(), fen);
+			m_cycleKomis[cycleIndex] = game->rmobKomi();
+			m_cycleVariants[cycleIndex] = variant;
+		}
+		else
+		{
+			m_startFen = fen;
+			m_openingMoves = game->moves();
+			m_openingKomi = game->rmobKomi();
+			m_openingVariant = variant;
+		}
+	}
+
+	return game;
+}
+
 void Tournament::startGame(TournamentPair* pair)
 {
 	Q_ASSERT(pair->isValid());
@@ -523,10 +623,7 @@ void Tournament::startGame(TournamentPair* pair)
 	const TournamentPlayer& white = m_players[m_pair->firstPlayer()];
 	const TournamentPlayer& black = m_players[m_pair->secondPlayer()];
 
-	Chess::Board* board = Chess::BoardFactory::create(m_variant);
-	Q_ASSERT(board != nullptr);
-	ChessGame* game = new ChessGame(board, new PgnGame());
-	game->setRmob(m_rmob, m_rmobMoveDelay, m_rmobAdjudicate);
+	ChessGame* game = createGame(white, black);
 
 	connect(game, SIGNAL(started(ChessGame*)),
 		this, SLOT(onGameStarted(ChessGame*)));
@@ -536,79 +633,6 @@ void Tournament::startGame(TournamentPair* pair)
 	setTC(white, black, game, m_pair);
 
 	game->setLiveOutput(m_livePgnOut, m_livePgnOutMode, m_pgnFormat, m_jsonFormat);
-	game->setOpeningBook(white.book(), Chess::Side::White, white.bookDepth());
-	game->setOpeningBook(black.book(), Chess::Side::Black, black.bookDepth());
-
-	if (usesBerger)
-	{
-		QPair<QVector<Chess::Move>, QString>& cycleGame =
-						m_cycleOpenings[m_nextGameNumber % gamesPerCycle()];
-		int& cycleKomi = m_cycleKomis[m_nextGameNumber % gamesPerCycle()];
-		if (m_nextGameNumber / gamesPerCycle() % m_openingRepetitions)
-		{
-			game->setStartingFen(cycleGame.second);
-			game->setMoves(cycleGame.first);
-			game->setRmobKomi(cycleKomi);
-
-			game->generateOpening();
-		}
-		else
-		{
-			if (m_openingSuite != nullptr)
-			{
-				if (!game->setMoves(m_openingSuite->nextGame(m_openingDepth)))
-					qWarning("The opening suite is incompatible with the "
-					"current chess variant");
-			}
-
-			game->generateOpening();
-			cycleGame.first = game->moves();
-			cycleKomi = game->rmobKomi();
-			cycleGame.second = game->startingFen();
-			if (cycleGame.second.isEmpty() && board->isRandomVariant())
-			{
-				cycleGame.second = board->defaultFenString();
-				game->setStartingFen(cycleGame.second);
-			}
-		}
-	}
-	else
-	{
-		if (!m_startFen.isEmpty() || !m_openingMoves.isEmpty()
-		||  m_openingKomi != 0)
-		{
-			game->setStartingFen(m_startFen);
-			game->setMoves(m_openingMoves);
-			game->setRmobKomi(m_openingKomi);
-			m_startFen.clear();
-			m_openingMoves.clear();
-			m_openingKomi = 0;
-			m_repetitionCounter++;
-		}
-		else
-		{
-			m_repetitionCounter = 1;
-			if (m_openingSuite != nullptr)
-			{
-				if (!game->setMoves(m_openingSuite->nextGame(m_openingDepth)))
-					qWarning("The opening suite is incompatible with the "
-					"current chess variant");
-			}
-		}
-
-		game->generateOpening();
-		if (m_repetitionCounter < m_openingRepetitions)
-		{
-			m_startFen = game->startingFen();
-			if (m_startFen.isEmpty() && board->isRandomVariant())
-			{
-				m_startFen = board->defaultFenString();
-				game->setStartingFen(m_startFen);
-			}
-			m_openingMoves = game->moves();
-			m_openingKomi = game->rmobKomi();
-		}
-	}
 
 	game->pgn()->setEvent(m_name);
 	game->pgn()->setSite(m_site);
@@ -669,84 +693,7 @@ void Tournament::skipGame(TournamentPair* pair)
 	const TournamentPlayer& white = m_players[m_pair->firstPlayer()];
 	const TournamentPlayer& black = m_players[m_pair->secondPlayer()];
 
-	Chess::Board* board = Chess::BoardFactory::create(m_variant);
-	Q_ASSERT(board != nullptr);
-	ChessGame* game = new ChessGame(board, new PgnGame());
-	game->setRmob(m_rmob, m_rmobMoveDelay, m_rmobAdjudicate);
-
-	game->setOpeningBook(white.book(), Chess::Side::White, white.bookDepth());
-	game->setOpeningBook(black.book(), Chess::Side::Black, black.bookDepth());
-
-	if (usesBerger)
-	{
-		QPair<QVector<Chess::Move>, QString>& cycleGame =
-						m_cycleOpenings[m_nextGameNumber % gamesPerCycle()];
-		int& cycleKomi = m_cycleKomis[m_nextGameNumber % gamesPerCycle()];
-		if (m_nextGameNumber / gamesPerCycle() % m_openingRepetitions)
-		{
-			game->setStartingFen(cycleGame.second);
-			game->setMoves(cycleGame.first);
-			game->setRmobKomi(cycleKomi);
-
-			game->generateOpening();
-		}
-		else
-		{
-			if (m_openingSuite != nullptr)
-			{
-				if (!game->setMoves(m_openingSuite->nextGame(m_openingDepth)))
-					qWarning("The opening suite is incompatible with the "
-					"current chess variant");
-			}
-
-			game->generateOpening();
-			cycleGame.first = game->moves();
-			cycleKomi = game->rmobKomi();
-			cycleGame.second = game->startingFen();
-			if (cycleGame.second.isEmpty() && board->isRandomVariant())
-			{
-				cycleGame.second = board->defaultFenString();
-				game->setStartingFen(cycleGame.second);
-			}
-		}
-	}
-	else
-	{
-		if (!m_startFen.isEmpty() || !m_openingMoves.isEmpty()
-		||  m_openingKomi != 0)
-		{
-			game->setStartingFen(m_startFen);
-			game->setMoves(m_openingMoves);
-			game->setRmobKomi(m_openingKomi);
-			m_startFen.clear();
-			m_openingMoves.clear();
-			m_openingKomi = 0;
-			m_repetitionCounter++;
-		}
-		else
-		{
-			m_repetitionCounter = 1;
-			if (m_openingSuite != nullptr)
-			{
-				if (!game->setMoves(m_openingSuite->nextGame(m_openingDepth)))
-					qWarning("The opening suite is incompatible with the "
-					"current chess variant");
-			}
-		}
-
-		game->generateOpening();
-		if (m_repetitionCounter < m_openingRepetitions)
-		{
-			m_startFen = game->startingFen();
-			if (m_startFen.isEmpty() && board->isRandomVariant())
-			{
-				m_startFen = board->defaultFenString();
-				game->setStartingFen(m_startFen);
-			}
-			m_openingMoves = game->moves();
-			m_openingKomi = game->rmobKomi();
-		}
-	}
+	ChessGame* game = createGame(white, black);
 
 	++m_nextGameNumber;
 	++m_finishedGameCount;
@@ -1108,6 +1055,7 @@ void Tournament::start()
 	m_cycleOpenings.clear();
 	m_cycleOpenings.resize(cycleSize);
 	m_cycleKomis.fill(0, cycleSize);
+	m_cycleVariants.fill(m_variant, cycleSize);
 
 	connect(m_gameManager, SIGNAL(ready()),
 		this, SLOT(startNextGame()));

@@ -521,6 +521,19 @@ class LIB_EXPORT Tournament : public QObject
 			qreal eloDiff;
 		};
 
+		/*!
+		 * The chess variant of a game with \a opening: the one of
+		 * the tournament, unless the opening has a "Variant" tag or
+		 * castling rights which only Chess960 has.
+		 */
+		QString openingVariant(const PgnGame& opening) const;
+		/*!
+		 * Creates the next game, with its opening. Every game which
+		 * is played or skipped has to be created, in their order.
+		 */
+		ChessGame* createGame(const TournamentPlayer& white,
+				      const TournamentPlayer& black);
+
 		GameManager* m_gameManager;
 		EngineManager* m_engineManager;
 		ChessGame* m_lastGame;
@@ -556,6 +569,7 @@ class LIB_EXPORT Tournament : public QObject
 		QFile m_epdFile;
 		QTextStream m_epdOut;
 		QString m_startFen;
+		QString m_openingVariant;
 		int m_repetitionCounter;
 		int m_swapSides;
 		PgnGame::PgnMode m_pgnOutMode;
@@ -575,6 +589,7 @@ class LIB_EXPORT Tournament : public QObject
 		bool m_bergerSchedule;
 		QVector<QPair<QVector<Chess::Move>, QString> > m_cycleOpenings;
 		QVector<int> m_cycleKomis;
+		QVector<QString> m_cycleVariants;
 		bool m_reloadEngines;
 		int m_strikes;
 		double m_eng1Score;
