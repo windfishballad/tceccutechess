@@ -88,7 +88,8 @@ bool readEngineConfig(const QString& name, EngineConfiguration& config)
 	return false;
 }
 
-OpeningSuite* parseOpenings(const MatchParser::Option& option, Tournament* tournament)
+OpeningSuite* parseOpenings(const MatchParser::Option& option, Tournament* tournament,
+			    const QString& pickedFile, bool resume)
 {
 	QMap<QString, QString> params =
 		option.toMap("file|format=pgn|order=sequential|plies=1024|start=1");
@@ -130,6 +131,7 @@ OpeningSuite* parseOpenings(const MatchParser::Option& option, Tournament* tourn
 							   format,
 							   order,
 							   start - 1);
+		suite->setPickedFile(pickedFile, resume);
 		if (order == OpeningSuite::RandomOrder)
 			qInfo("Indexing opening suite...");
 		ok = suite->initialize();
@@ -1210,7 +1212,11 @@ EngineMatch* parseMatch(const QStringList& args, CuteChessCoreApplication& app)
 	}
 
 	if (!openingsOption.name.isEmpty()) {
-		OpeningSuite* suite = parseOpenings(openingsOption, tournament);
+		QString pickedFile(tournamentFile);
+		if (!pickedFile.isEmpty())
+			pickedFile = pickedFile.remove(".json") + "_openings.pgn";
+		OpeningSuite* suite = parseOpenings(openingsOption, tournament,
+						    pickedFile, wantsResume);
 		if (suite) {
 			tournament->setOpeningSuite(suite);
 			tMap.insert("openings", openingsOption.value);
