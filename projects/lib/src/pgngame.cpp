@@ -22,6 +22,7 @@
 #include <QMetaObject>
 #include <QDateTime>
 #include "board/boardfactory.h"
+#include "board/frcboard.h"
 #include "econode.h"
 #include "pgnstream.h"
 
@@ -160,17 +161,23 @@ bool PgnGame::parseMove(PgnStream& in, bool addEco)
 	// set the board when we get the first move
 	if (m_moves.isEmpty())
 	{
-		QString tmp(m_tags.value("Variant").toLower());
-		if (tmp == "chess" || tmp == "normal")
-			tmp = QString("standard");
+		// The board still has the variant of the previous game
+		QString tmp;
+		if (m_tags.contains("Variant"))
+			tmp = variant();
+		else if (in.defaultVariant() == "standard"
+		     &&  Chess::FrcBoard::isNeededFor(m_tags.value("FEN")))
+			tmp = "fischerandom";
+		else
+			tmp = in.defaultVariant();
 
-		if (!tmp.isEmpty() && !in.setVariant(tmp))
+		if (!in.setVariant(tmp))
 		{
 			qWarning("Unknown variant: %s", qUtf8Printable(tmp));
 			return false;
 		}
 		board = in.board();
-		if (tmp.isEmpty() && board->variant() != "standard")
+		if (!m_tags.contains("Variant") && board->variant() != "standard")
 			setTag("Variant", board->variant());
 
 		tmp = m_tags.value("FEN");
@@ -399,7 +406,10 @@ QString PgnGame::variant() const
 	if (m_tags.contains("Variant"))
 	{
 		QString variant(m_tags.value("Variant").toLower());
-		if ("chess" != variant && "normal" != variant)
+		if (variant == "chess960" || variant == "fischerrandom"
+		||  variant == "frc" || variant == "dfrc")
+			return "fischerandom";
+		if (!variant.isEmpty() && "chess" != variant && "normal" != variant)
 			return variant;
 	}
 	return "standard";

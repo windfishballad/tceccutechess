@@ -153,6 +153,12 @@ Options:
 			not set the opening depth is unlimited. In sequential
 			mode START is the number of the first opening that will
 			be played. The minimum value for START is 1 (default).
+			Standard chess and Chess960 openings can be mixed in
+			one tournament: a game is Chess960 if its opening has
+			the tag [Variant "fischerandom"] or castling rights in
+			its FEN that only Chess960 has, and standard chess with
+			[Variant "chess"]. Without these it has the variant of
+			the tournament. Engines then need UCI_Chess960.
   -bookmode MODE	Set Polyglot book mode to MODE, which can be one of:
 			'ram': The whole book is loaded into RAM (default)
 			'disk': The book is accessed directly on disk.

@@ -59,6 +59,7 @@ void skipSection(PgnStream* in, char start)
 
 PgnStream::PgnStream(const QString& variant)
 	: m_board(nullptr),
+	  m_defaultVariant(variant),
 	  m_pos(0),
 	  m_lineNumber(1),
 	  m_lastChar(0),
@@ -72,14 +73,16 @@ PgnStream::PgnStream(const QString& variant)
 }
 
 PgnStream::PgnStream(QIODevice* device, const QString& variant)
-	: m_board(nullptr)
+	: m_board(nullptr),
+	  m_defaultVariant(variant)
 {
 	setVariant(variant);
 	setDevice(device);
 }
 
 PgnStream::PgnStream(const QByteArray* string, const QString& variant)
-	: m_board(nullptr)
+	: m_board(nullptr),
+	  m_defaultVariant(variant)
 {
 	setVariant(variant);
 	setString(string);
@@ -153,6 +156,11 @@ bool PgnStream::setVariant(const QString& variant)
 	Q_ASSERT(m_board != nullptr);
 
 	return true;
+}
+
+QString PgnStream::defaultVariant() const
+{
+	return m_defaultVariant;
 }
 
 bool PgnStream::isOpen() const

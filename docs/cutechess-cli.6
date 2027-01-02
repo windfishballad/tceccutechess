@@ -322,6 +322,12 @@ is not set the opening depth is unlimited.
 In sequential mode
 .Ar start
 is the number of the first opening that will be played.
+.Pp
+Standard chess and Chess960 openings can be mixed in one tournament.
+A game is Chess960 if its opening has the tag [Variant "fischerandom"] or
+castling rights in its FEN that only Chess960 has, and standard chess with the
+tag [Variant "chess"].
+Without these it has the variant of the tournament.
 The minimum value for
 .Ar start
 is 1 (default).
