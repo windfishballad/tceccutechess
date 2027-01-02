@@ -159,6 +159,12 @@ Options:
 			its FEN that only Chess960 has, and standard chess with
 			[Variant "chess"]. Without these it has the variant of
 			the tournament. Engines then need UCI_Chess960.
+			A PGN file whose openings have a tag [LiveBook "NAME"],
+			with another NAME for each of them, can change while the
+			tournament runs: it is read again for each opening, and
+			the first one that wasn't played yet is played. With
+			'-tournamentfile FILE' the openings played are also
+			written to FILE_openings.pgn, for '-resume'.
   -bookmode MODE	Set Polyglot book mode to MODE, which can be one of:
 			'ram': The whole book is loaded into RAM (default)
 			'disk': The book is accessed directly on disk.

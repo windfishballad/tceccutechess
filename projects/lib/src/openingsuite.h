@@ -87,6 +87,27 @@ class LIB_EXPORT OpeningSuite
 		 * returns false.
 		 */
 		bool isNull() const;
+		/*!
+		 * Returns true if this is a live book: the file can change
+		 * while the tournament runs, see setPickedFile().
+		 */
+		bool isLive() const;
+		/*!
+		 * Sets the file which remembers the openings picked from a
+		 * live book to \a fileName. If \a resume is true the openings
+		 * in it are returned again before new ones are picked,
+		 * otherwise a file left by another tournament is removed.
+		 *
+		 * A live book is a PGN file in sequential order whose openings
+		 * have a LiveBook tag, which names the opening. It is read
+		 * again for each opening, and the first one which wasn't
+		 * picked before is returned. So openings can be added, moved
+		 * and removed at any time. When none is left the picked ones
+		 * are repeated, in their order.
+		 *
+		 * Must be called before initialize().
+		 */
+		void setPickedFile(const QString& fileName, bool resume);
 
 		/*!
 		 * Initializes the opening suite.
@@ -115,6 +136,8 @@ class LIB_EXPORT OpeningSuite
 
 		FilePosition getPgnPos();
 		FilePosition getEpdPos();
+		bool readPicked();
+		PgnGame nextLiveGame(int maxPlies);
 
 		Format m_format;
 		Order m_order;
@@ -127,6 +150,10 @@ class LIB_EXPORT OpeningSuite
 		QTextStream* m_epdStream;
 		PgnStream* m_pgnStream;
 		QVector<FilePosition> m_filePositions;
+		bool m_live;
+		bool m_resume;
+		QString m_pickedFileName;
+		QVector<PgnGame> m_picked;
 };
 
 #endif // OPENINGSUITE_H

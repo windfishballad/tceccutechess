@@ -328,6 +328,19 @@ A game is Chess960 if its opening has the tag [Variant "fischerandom"] or
 castling rights in its FEN that only Chess960 has, and standard chess with the
 tag [Variant "chess"].
 Without these it has the variant of the tournament.
+.Pp
+A PGN file whose openings have a tag [LiveBook "name"], with another name for
+each of them, can change while the tournament runs.
+It is read again for each opening, and the first one that was not played yet is
+played.
+When none is left the openings are repeated.
+With
+.Fl tournamentfile Ar file
+the openings played are also written to
+.Ar file Ns _openings.pgn ,
+for
+.Fl resume .
+.Pp
 The minimum value for
 .Ar start
 is 1 (default).
